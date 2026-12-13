@@ -1,166 +1,143 @@
-"""Otel Otomasyon Sistemi resepsiyon menüsü ve ana çalişma dosyasi."""
-
 from odalar import (
     GECERLI_ODA_TIPLERI,
+    ODATIPI_DELUXE,
+    ODATIPI_STANDART_CIFT,
+    ODATIPI_STANDART_TEK,
+    ODATIPI_SUIT,
     Oda,
     oda_ekle,
-    oda_tiplerini_yazdir,
+    oda_raporu_yazdir,
     oda_ucretini_degistir,
     odalari_listele,
 )
-from rezervasyon import (
-    check_in_yap,
-    check_out_yap,
-    gunluk_rapor_yazdir,
-    konaklama_suresi_uzat,
-    musteri_ile_rezervasyon_ara,
-    rezervasyon_iptal_et,
-    rezervasyonlari_listele,
-)
+import rezervasyon
+
+RESET = "\033[0m"
+KALIN = "\033[1m"
+KIRMIZI = "\033[31m"
+YESIL = "\033[32m"
+SARI = "\033[33m"
+MAVI = "\033[34m"
 
 
-def baslangic_verisi_olustur():
-    """Başlangıç için örnek otel odalarini ve boş rezervasyon sözlüğünü kurar."""
+def renklendir(metin, renk="", stil=""):
+    return f"{stil}{renk}{metin}{RESET}"
 
-    oda_listesi = [
-        Oda("101", GECERLI_ODA_TIPLERI[0], 1500),
-        Oda("102", GECERLI_ODA_TIPLERI[1], 2200),
-        Oda("103", GECERLI_ODA_TIPLERI[0], 1500),
-        Oda("104", GECERLI_ODA_TIPLERI[1], 2200),  # Yeni oda eklendi
-        Oda("201", GECERLI_ODA_TIPLERI[2], 3200),
-        Oda("202", GECERLI_ODA_TIPLERI[2], 3200),
-        Oda("301", GECERLI_ODA_TIPLERI[3], 4500),
+
+def baslangic_odalari():
+    return [
+        Oda("101", ODATIPI_STANDART_TEK, 1500.0),
+        Oda("102", ODATIPI_STANDART_CIFT, 2200.0),
+        Oda("103", ODATIPI_STANDART_TEK, 1500.0),
+        Oda("104", ODATIPI_STANDART_CIFT, 2200.0),
+        Oda("201", ODATIPI_DELUXE, 3200.0),
+        Oda("202", ODATIPI_DELUXE, 3200.0),
+        Oda("301", ODATIPI_SUIT, 4500.0),
     ]
-    rezervasyon_sozlugu = {}
-    return oda_listesi, rezervasyon_sozlugu
 
 
-def pozitif_tam_sayi_al(mesaj):
-    """Kullanicidan 0'dan büyük geçerli bir tamsayi girdisi alir."""
-    while True:
-        girdi = input(mesaj).strip()
-        if girdi.isdigit():
-            sayi = int(girdi)
-            if sayi > 0:
-                return sayi
-        print("Lutfen 0'dan buyuk gecerli bir tam sayi giriniz.")
-
-
-def pozitif_ucret_al(mesaj):
-    """Kullanicidan geçerli pozitif gecelik ücret (tam veya ondalikli) alir."""
-    while True:
-        girdi = input(mesaj).strip().replace(",", ".")
-        parcalar = girdi.split(".")
-        if len(parcalar) == 1 and parcalar[0].isdigit():
-            deger = float(girdi)
-            if deger > 0:
-                return deger
-        elif len(parcalar) == 2 and parcalar[0].isdigit() and parcalar[1].isdigit():
-            deger = float(girdi)
-            if deger > 0:
-                return deger
-        print("Lutfen 0'dan buyuk gecerli bir ucret giriniz (ornek: 2500).")
-
-
-def oda_tipi_sec():
-    """Kullaniciya oda tiplerini gösterir ve seçilen oda tipini döndürür."""
-    oda_tiplerini_yazdir()
-    while True:
-        secim = input("Oda tipi numarasini secin: ").strip()
-        if secim.isdigit():
-            indeks = int(secim) - 1
-            if 0 <= indeks < len(GECERLI_ODA_TIPLERI):
-                return GECERLI_ODA_TIPLERI[indeks]
-        print("Gecersiz oda tipi secimi. Listedeki numaralardan birini girin.")
-
-
-def onay_al(mesaj):
-    """Kullanıcıdan 'e' veya 'h' şeklinde onay alır."""
-    while True:
-        cevap = input(f"{mesaj} (e/h): ").strip().lower()
-        if cevap == "e":
-            return True
-        if cevap == "h":
-            return False
-        print("Lutfen 'e' (evet) veya 'h' (hayir) giriniz.")
-
-
-def menuyu_yazdir():
-    """Resepsiyon ana menü seçeneklerini ekrana yazdırır."""
-    print("\n================ OTEL OTOMASYON SISTEMI ================")
-    print("1. Tum Odalari Listele")
-    print("2. Bos Odalari Listele")
-    print("3. Oda Tipine Gore Filtrele")
-    print("4. Yeni Oda Ekle")
-    print("5. Oda Ucreti Guncelle")
-    print("6. Musteri Girisi (Check-in)")
-    print("7. Musteri Cikisi (Check-out)")
-    print("8. Konaklama Suresini Uzat")
-    print("9. Rezervasyon Iptal Et")
-    print("10. Aktif Rezervasyonlari Listele")
-    print("11. Tum Rezervasyon Gecmisini Listele")
-    print("12. Musteri Adina Gore Rezervasyon Ara")
-    print("13. Gunluk Rapor ve Ciro Ozeti")
-    print("0. Cikis")
-
-
-def menuyu_calistir():
-    """Resepsiyon işlemlerini yöneten ana uygulama döngüsünü çalıştırır."""
-    oda_listesi, rezervasyon_sozlugu = baslangic_verisi_olustur()
+def main():
+    odalar = baslangic_odalari()
+    rezervasyonlar = {}
 
     while True:
-        menuyu_yazdir()
+        print(renklendir("\n=== OTEL OTOMASYON SISTEMI ===", MAVI, KALIN))
+        print("1. Odalari Listele")
+        print("2. Bos Odalari Listele")
+        print("3. Yeni Oda Ekle")
+        print("4. Oda Ucreti Guncelle")
+        print("5. Check-in Yap")
+        print("6. Check-out Yap")
+        print("7. Rezervasyon Iptal Et")
+        print("8. Konaklama Suresi Uzat")
+        print("9. Rezervasyonlari Listele")
+        print("10. Musteri Ara")
+        print("11. Oda Durum Ozeti")
+        print("12. Gunluk Rapor ve Ciro")
+        print("0. Cikis")
+
         secim = input("Seciminiz: ").strip()
 
         if secim == "1":
-            odalari_listele(oda_listesi, sadece_bos=False)
+            odalari_listele(odalar)
         elif secim == "2":
-            odalari_listele(oda_listesi, sadece_bos=True)
+            odalari_listele(odalar, sadece_bos=True)
         elif secim == "3":
-            secilen_tip = oda_tipi_sec()
-            odalari_listele(oda_listesi, sadece_bos=False, filtre_tip=secilen_tip)
+            no = input("Oda No: ")
+            for i, tip in enumerate(GECERLI_ODA_TIPLERI, 1):
+                print(f"{i}. {tip}")
+            try:
+                tip_idx = int(input("Oda Tipi No: ")) - 1
+                ucret = float(input("Gecelik Ucret: "))
+                if 0 <= tip_idx < len(GECERLI_ODA_TIPLERI) and oda_ekle(
+                    odalar, no, GECERLI_ODA_TIPLERI[tip_idx], ucret
+                ):
+                    print(renklendir("Oda eklendi.", YESIL))
+                else:
+                    print(renklendir("Oda eklenemedi.", KIRMIZI))
+            except ValueError:
+                print(renklendir("Gecersiz sayi girisi.", KIRMIZI))
         elif secim == "4":
-            oda_no = input("Yeni Oda Numarasi: ").strip()
-            secilen_tip = oda_tipi_sec()
-            ucret = pozitif_ucret_al("Gecelik Ucret (TL): ")
-            oda_ekle(oda_listesi, oda_no, secilen_tip, ucret)
+            no = input("Oda No: ")
+            try:
+                ucret = float(input("Yeni Ucret: "))
+                if oda_ucretini_degistir(odalar, no, ucret):
+                    print(renklendir("Ucret guncellendi.", YESIL))
+                else:
+                    print(renklendir("Ucret guncellenemedi.", KIRMIZI))
+            except ValueError:
+                print(renklendir("Gecersiz sayi girisi.", KIRMIZI))
         elif secim == "5":
-            oda_no = input("Ucreti Degisecek Oda No: ").strip()
-            yeni_ucret = pozitif_ucret_al("Yeni Gecelik Ucret (TL): ")
-            oda_ucretini_degistir(oda_listesi, oda_no, yeni_ucret)
+            ad = input("Musteri Adi: ")
+            no = input("Oda No: ")
+            try:
+                gece = int(input("Gece Sayisi: "))
+                if rezervasyon.check_in_yap(odalar, rezervasyonlar, ad, no, gece):
+                    print(renklendir("Check-in tamamlandi.", YESIL))
+                else:
+                    print(renklendir("Check-in yapilamadi.", KIRMIZI))
+            except ValueError:
+                print(renklendir("Gecersiz sayi girisi.", KIRMIZI))
         elif secim == "6":
-            musteri_adi = input("Musteri Adi Soyadi: ").strip().title()
-            oda_no = input("Oda Numarasi: ").strip()
-            gece_sayisi = pozitif_tam_sayi_al("Kalinacak Gece Sayisi: ")
-            check_in_yap(oda_listesi, rezervasyon_sozlugu, musteri_adi, oda_no, gece_sayisi)
-        elif secim == "7":
-            oda_no = input("Cikis Yapilacak Oda Numarasi: ").strip()
-            check_out_yap(oda_listesi, rezervasyon_sozlugu, oda_no)
-        elif secim == "8":
-            oda_no = input("Suresi Uzatilacak Oda No: ").strip()
-            ek_gece = pozitif_tam_sayi_al("Eklenecek Gece Sayisi: ")
-            konaklama_suresi_uzat(oda_listesi, rezervasyon_sozlugu, oda_no, ek_gece)
-        elif secim == "9":
-            rez_no = pozitif_tam_sayi_al("Iptal Edilecek Rezervasyon No: ")
-            if onay_al(f"#{rez_no} nolu rezervasyonu iptal etmek istediginize emin misiniz?"):
-                rezervasyon_iptal_et(oda_listesi, rezervasyon_sozlugu, rez_no)
+            no = input("Oda No: ")
+            if rezervasyon.check_out_yap(odalar, rezervasyonlar, no):
+                print(renklendir("Check-out tamamlandi.", YESIL))
             else:
-                print("Iptal islemi vazgecildi.")
+                print(renklendir("Check-out yapilamadi.", KIRMIZI))
+        elif secim == "7":
+            try:
+                rez_no = int(input("Rezervasyon No: "))
+                if rezervasyon.rezervasyon_iptal_et(odalar, rezervasyonlar, rez_no):
+                    print(renklendir("Rezervasyon iptal edildi.", SARI))
+                else:
+                    print(renklendir("Iptal islemi basarisiz.", KIRMIZI))
+            except ValueError:
+                print(renklendir("Gecersiz sayi girisi.", KIRMIZI))
+        elif secim == "8":
+            no = input("Oda No: ")
+            try:
+                ek = int(input("Ek Gece Sayisi: "))
+                if rezervasyon.konaklama_suresi_uzat(odalar, rezervasyonlar, no, ek):
+                    print(renklendir("Sure uzatildi.", YESIL))
+                else:
+                    print(renklendir("Sure uzatilamadi.", KIRMIZI))
+            except ValueError:
+                print(renklendir("Gecersiz sayi girisi.", KIRMIZI))
+        elif secim == "9":
+            rezervasyon.rezervasyonlari_listele(rezervasyonlar)
         elif secim == "10":
-            rezervasyonlari_listele(rezervasyon_sozlugu, sadece_aktif=True)
+            aranan = input("Aranacak Musteri Adi: ")
+            rezervasyon.musteri_ile_rezervasyon_ara(rezervasyonlar, aranan)
         elif secim == "11":
-            rezervasyonlari_listele(rezervasyon_sozlugu, sadece_aktif=False)
+            oda_raporu_yazdir(odalar)
         elif secim == "12":
-            aranan_ad = input("Aranacak Musteri Adi: ").strip()
-            musteri_ile_rezervasyon_ara(rezervasyon_sozlugu, aranan_ad)
-        elif secim == "13":
-            gunluk_rapor_yazdir(oda_listesi, rezervasyon_sozlugu)
+            rezervasyon.gunluk_rapor_yazdir(odalar, rezervasyonlar)
         elif secim == "0":
-            print("Otel otomasyonundan cikis yapildi. Iyi calismalar!")
+            print("Programdan cikiliyor...")
             break
         else:
-            print("Gecersiz secim! Lutfen 0 ile 13 arasinda bir numara girin.")
+            print(renklendir("Gecersiz secim.", KIRMIZI))
 
 
 if __name__ == "__main__":
-    menuyu_calistir()
+    main()
